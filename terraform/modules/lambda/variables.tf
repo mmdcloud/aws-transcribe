@@ -1,143 +1,81 @@
-variable "name_prefix" {
-  type        = string
-  description = "Resource naming prefix."
+# --- Existing variables (keep your current declarations if they differ) ---
+variable "function_name" { type = string }
+variable "role_arn" { type = string }
+variable "handler" { type = string }
+variable "runtime" { type = string }
+variable "s3_bucket" { type = string }
+variable "s3_key" { type = string }
+
+variable "dead_letter_config" {
+  type    = object({ target_arn = string })
+  default = null
 }
 
-variable "account_id" {
-  type        = string
-  description = "AWS Account ID."
+variable "vpc_config" {
+  type = object({
+    security_group_ids = list(string)
+    subnet_ids         = list(string)
+  })
+  default = null
 }
 
-variable "region" {
-  type        = string
-  description = "AWS Region."
+variable "env_variables" {
+  type    = map(string)
+  default = {}
 }
 
-variable "environment" {
-  type        = string
-  description = "Deployment environment name."
+variable "layers" {
+  type    = list(string)
+  default = []
 }
 
-variable "dispatcher_source_file" {
-  type        = string
-  description = "Path to dispatcher Lambda handler python file."
+variable "code_signing_config_arn" {
+  type    = string
+  default = null
 }
 
-variable "processor_source_file" {
-  type        = string
-  description = "Path to processor Lambda handler python file."
-}
-
-variable "dispatcher_memory" {
-  type        = number
-  description = "Memory size for Dispatcher Lambda."
-  default     = 512
-}
-
-variable "dispatcher_timeout" {
-  type        = number
-  description = "Timeout in seconds for Dispatcher Lambda."
-  default     = 60
-}
-
-variable "processor_memory" {
-  type        = number
-  description = "Memory size for Processor Lambda."
-  default     = 1024
-}
-
-variable "processor_timeout" {
-  type        = number
-  description = "Timeout in seconds for Processor Lambda."
-  default     = 300
-}
-
-variable "raw_audio_bucket_arn" {
-  type        = string
-  description = "ARN of S3 raw audio bucket."
-}
-
-variable "transcripts_bucket_id" {
-  type        = string
-  description = "Name/ID of transcripts S3 bucket."
-}
-
-variable "transcripts_bucket_arn" {
-  type        = string
-  description = "ARN of transcripts S3 bucket."
-}
-
-variable "dynamodb_table_name" {
-  type        = string
-  description = "Name of DynamoDB table."
-}
-
-variable "dynamodb_table_arn" {
-  type        = string
-  description = "ARN of DynamoDB table."
-}
-
-variable "ingestion_queue_arn" {
-  type        = string
-  description = "ARN of Ingestion SQS queue."
-}
-
-variable "processing_queue_arn" {
-  type        = string
-  description = "ARN of Processing SQS queue."
-}
-
-variable "kms_key_arn" {
-  type        = string
-  description = "KMS CMK ARN (null if using AWS managed key)."
-  default     = null
-}
-
-variable "transcribe_language_code" {
-  type        = string
-  description = "Default language code for Transcribe."
-  default     = "en-US"
-}
-
-variable "transcribe_enable_language_id" {
-  type        = bool
-  description = "Enable automatic language identification."
-  default     = false
-}
-
-variable "transcribe_max_speakers" {
-  type        = number
-  description = "Maximum speakers for diarization."
-  default     = 5
-}
-
-variable "bedrock_model_id" {
-  type        = string
-  description = "Bedrock foundation model ID or inference profile."
-  default     = "amazon.nova-micro-v1:0"
-}
-
-variable "bedrock_max_tokens" {
-  type        = number
-  description = "Max output tokens for Bedrock."
-  default     = 2048
-}
-
-variable "bedrock_temperature" {
-  type        = number
-  description = "Bedrock inference temperature."
-  default     = 0.1
-}
-
-variable "dynamodb_ttl_days" {
-  type        = number
-  description = "TTL retention days for DynamoDB items."
-  default     = 90
+variable "permissions" {
+  type = list(object({
+    statement_id = string
+    action       = string
+    principal    = string
+    source_arn   = string
+  }))
+  default = []
 }
 
 variable "tags" {
-  type        = map(string)
-  description = "Tags to assign to Lambda resources."
-  default     = {}
+  type    = map(string)
+  default = {}
 }
 
+# --- NEW (all optional, backward compatible) ---
+variable "description" {
+  description = "Lambda function description."
+  type        = string
+  default     = null
+}
+
+variable "memory_size" {
+  description = "Memory in MB."
+  type        = number
+  default     = 128
+}
+
+variable "timeout" {
+  description = "Timeout in seconds."
+  type        = number
+  default     = 3
+}
+
+variable "tracing_mode" {
+  description = "X-Ray tracing mode (Active or PassThrough). Null disables the block."
+  type        = string
+  default     = null
+}
+
+variable "source_code_hash" {
+  description = "Base64 SHA256 of the deployment package. Forces redeploy when the S3 object content changes."
+  type        = string
+  default     = null
+}

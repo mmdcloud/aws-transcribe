@@ -238,4 +238,3 @@ variable "tags" {
     ManagedBy    = "Terraform"
   }
 }
-

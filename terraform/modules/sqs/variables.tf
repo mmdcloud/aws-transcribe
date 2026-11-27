@@ -1,57 +1,61 @@
-variable "name_prefix" {
+variable "name" {
+  description = "Base name. Queues are named \"<name>-queue\" and \"<name>-dlq\"."
   type        = string
-  description = "Resource naming prefix."
 }
 
-variable "kms_master_key_id" {
+variable "queue_role" {
+  description = "Value of the Role tag on the main queue (e.g. IngestionQueue)."
   type        = string
-  description = "KMS Key ID or alias for SQS SSE encryption."
-  default     = "alias/aws/sqs"
+  default     = "Queue"
 }
 
-variable "sqs_ingestion_visibility_timeout" {
+variable "visibility_timeout_seconds" {
+  description = "Visibility timeout of the main queue. Should be >= 6x the consuming Lambda timeout."
   type        = number
-  description = "Visibility timeout (seconds) for ingestion queue."
-  default     = 360
+  default     = 30
 }
 
-variable "sqs_processing_visibility_timeout" {
+variable "message_retention_seconds" {
+  description = "Message retention of the main queue."
   type        = number
-  description = "Visibility timeout (seconds) for processing queue."
-  default     = 1800
-}
-
-variable "sqs_max_receive_count" {
-  type        = number
-  description = "Number of times a message is delivered before moving to DLQ."
-  default     = 3
-}
-
-variable "sqs_message_retention_seconds" {
-  type        = number
-  description = "Message retention in seconds for main queues."
-  default     = 864000
+  default     = 345600 # 4 days
 }
 
 variable "dlq_message_retention_seconds" {
+  description = "Message retention of the dead-letter queue."
   type        = number
-  description = "Message retention in seconds for DLQs."
-  default     = 1209600
+  default     = 1209600 # 14 days
 }
 
-variable "raw_audio_bucket_arn" {
-  type        = string
-  description = "ARN of S3 raw audio bucket for SQS queue policy."
+variable "max_receive_count" {
+  description = "Number of receives before a message is moved to the DLQ."
+  type        = number
+  default     = 5
 }
 
-variable "eventbridge_rule_arn" {
+variable "kms_master_key_id" {
+  description = "KMS key ID/ARN/alias for SSE. If null, SQS-managed SSE is used."
   type        = string
-  description = "ARN of EventBridge rule for SQS queue policy."
+  default     = null
+}
+
+variable "allowed_senders" {
+  description = <<-EOT
+    AWS service principals allowed to send messages to the main queue,
+    each restricted to a source ARN (aws:SourceArn).
+    Example: [{ sid = "AllowS3", service = "s3.amazonaws.com", source_arn = "arn:aws:s3:::my-bucket" }]
+    Leave empty to create no queue policy.
+  EOT
+  type = list(object({
+    sid        = string
+    service    = string
+    source_arn = string
+  }))
+  default = []
 }
 
 variable "tags" {
+  description = "Tags applied to all resources."
   type        = map(string)
-  description = "Tags to assign to SQS resources."
   default     = {}
 }
-

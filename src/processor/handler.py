@@ -11,13 +11,20 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 import boto3
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError  # noqa: F401
 
 # Configure structured logging
 logger = logging.getLogger()
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO").upper())
+
+# AWS region the Lambda is running in (set automatically by the Lambda runtime)
+AWS_REGION = (
+    os.environ.get("AWS_REGION")
+    or os.environ.get("AWS_DEFAULT_REGION")
+    or "us-east-1"
+)
 
 # AWS Clients
 s3_client = boto3.client("s3")
@@ -25,18 +32,45 @@ dynamodb_resource = boto3.resource("dynamodb")
 bedrock_runtime = boto3.client("bedrock-runtime")
 transcribe_client = boto3.client("transcribe")
 
-def normalize_model_id(model_id: str) -> str:
-    """Normalizes Bedrock model IDs to ensure valid version tags and inference profiles."""
+# Cross-region inference profile prefixes that may already be on a model ID
+_KNOWN_PREFIXES = ("us.", "eu.", "apac.", "global.", "us-gov.")
+
+
+def _profile_prefix(region: str) -> str:
+    """Maps an AWS region to its Bedrock geo cross-region inference profile prefix."""
+    if region.startswith("us-gov-"):
+        return "us-gov"
+    if region.startswith("us-"):
+        return "us"
+    if region.startswith("eu-"):
+        return "eu"
+    if region.startswith("ap-"):
+        return "apac"
+    return ""  # No geo profile known; use the bare model ID
+
+
+def normalize_model_id(model_id: str, region: str = AWS_REGION) -> str:
+    """
+    Normalizes Bedrock model IDs:
+      * Passes through ARNs and IDs that already carry a geo profile prefix.
+      * Otherwise adds the inference-profile prefix that matches the Lambda's region
+        (us., eu., apac.) for Amazon Nova and Anthropic models.
+      * Ensures Amazon Nova IDs carry the ':0' version suffix.
+    """
     cleaned = model_id.strip()
-    # Amazon Nova models require the version suffix :0 (e.g. amazon.nova-micro-v1:0)
-    if (cleaned.startswith("amazon.nova-") or cleaned.startswith("us.amazon.nova-")) and not re.search(r":\d+$", cleaned):
-        cleaned = f"{cleaned}:0"
-    # Legacy Anthropic models require US cross-region inference profile prefix
-    if cleaned == "anthropic.claude-3-haiku-20240307-v1:0":
-        cleaned = "us.anthropic.claude-3-haiku-20240307-v1:0"
-    elif cleaned == "anthropic.claude-3-5-haiku-20241022-v1:0":
-        cleaned = "us.anthropic.claude-3-5-haiku-20241022-v1:0"
-    return cleaned
+
+    if cleaned.startswith("arn:") or cleaned.startswith(_KNOWN_PREFIXES):
+        base = cleaned
+    elif cleaned.startswith("amazon.nova-") or cleaned.startswith("anthropic."):
+        prefix = _profile_prefix(region)
+        base = f"{prefix}.{cleaned}" if prefix else cleaned
+    else:
+        base = cleaned
+
+    if "amazon.nova-" in base and not re.search(r":\d+$", base):
+        base = f"{base}:0"
+
+    return base
 
 
 # Configuration from Environment Variables
@@ -47,7 +81,14 @@ BEDROCK_MODEL_ID = normalize_model_id(
 )
 BEDROCK_MAX_TOKENS = int(os.environ.get("BEDROCK_MAX_TOKENS", "2048"))
 BEDROCK_TEMPERATURE = float(os.environ.get("BEDROCK_TEMPERATURE", "0.1"))
-TTL_RETENTION_DAYS = int(os.environ.get("TTL_RETENTION_DAYS", "90"))
+# Terraform passes dynamodb_ttl_days; accept either env var name.
+TTL_RETENTION_DAYS = int(
+    os.environ.get("TTL_RETENTION_DAYS")
+    or os.environ.get("DYNAMODB_TTL_DAYS")
+    or "90"
+)
+
+logger.info("Region=%s, Bedrock model=%s", AWS_REGION, BEDROCK_MODEL_ID)
 
 table = dynamodb_resource.Table(DYNAMODB_TABLE_NAME) if DYNAMODB_TABLE_NAME else None
 
@@ -84,29 +125,29 @@ def parse_transcribe_output(transcribe_data: Dict[str, Any]) -> Tuple[str, str, 
         # Fallback if diarization segments aren't present
         return raw_text, raw_text, speaker_count or 1
 
-    # Map items by start_time for quick lookup
-    # Pronunciations have start_time and end_time; punctuation has no start_time
-    # AWS Transcribe speaker segments group items by speaker
+    # Build a lookup once (O(n)) instead of scanning all items for every word.
+    # Pronunciation items have start_time/end_time; punctuation items do not.
+    word_by_time: Dict[Tuple[str, str], str] = {}
+    for item in items:
+        start = item.get("start_time")
+        end = item.get("end_time")
+        if start is None or end is None:
+            continue
+        alternatives = item.get("alternatives") or [{}]
+        word_by_time[(start, end)] = alternatives[0].get("content", "")
+
     formatted_dialogue_lines: List[str] = []
 
     for segment in segments:
         speaker_label = segment.get("speaker_label", "Speaker")
         segment_items = segment.get("items", [])
         start_time = float(segment.get("start_time", 0.0))
-        
+
         words: List[str] = []
         for s_item in segment_items:
-            s_start = s_item.get("start_time")
-            s_end = s_item.get("end_time")
-            # Find matching item in items list
-            # Find item corresponding to start_time
-            matching = [
-                i.get("alternatives", [{}])[0].get("content", "")
-                for i in items
-                if i.get("start_time") == s_start and i.get("end_time") == s_end
-            ]
-            if matching:
-                words.append(matching[0])
+            word = word_by_time.get((s_item.get("start_time"), s_item.get("end_time")))
+            if word:
+                words.append(word)
 
         dialogue_text = " ".join(words).strip()
         if dialogue_text:
@@ -166,6 +207,8 @@ Call Transcript:
         }
     ]
 
+    response_text = ""
+
     try:
         response = bedrock_runtime.converse(
             modelId=BEDROCK_MODEL_ID,
@@ -177,7 +220,6 @@ Call Transcript:
             },
         )
 
-        response_text = ""
         output_message = response.get("output", {}).get("message", {})
         for content_block in output_message.get("content", []):
             if "text" in content_block:
@@ -189,14 +231,13 @@ Call Transcript:
         cleaned_text = re.sub(r"^```json\s*", "", response_text.strip(), flags=re.MULTILINE)
         cleaned_text = re.sub(r"```$", "", cleaned_text.strip(), flags=re.MULTILINE).strip()
 
-        analytics_json = json.loads(cleaned_text)
-        return analytics_json
+        return json.loads(cleaned_text)
 
     except json.JSONDecodeError as jde:
         logger.error("Failed to parse Bedrock JSON response: %s. Response was: %s", jde, response_text)
         # Fallback structured record
         return {
-            "executive_summary": response_text[:500] if 'response_text' in locals() else "Summary parsing error",
+            "executive_summary": response_text[:500] or "Summary parsing error",
             "call_reason": "Unknown (parsing error)",
             "customer_sentiment": "NEUTRAL",
             "customer_sentiment_score": 0.0,
@@ -212,7 +253,13 @@ Call Transcript:
             "call_quality_score": 5,
         }
     except Exception as e:
-        logger.error("Bedrock invocation failed: %s", str(e), exc_info=True)
+        logger.error(
+            "Bedrock invocation failed (region=%s, model=%s): %s",
+            AWS_REGION,
+            BEDROCK_MODEL_ID,
+            str(e),
+            exc_info=True,
+        )
         raise
 
 
@@ -281,9 +328,8 @@ def process_completed_transcription(
         speaker_count,
     )
 
-    # 3. Retrieve Audio URI & Duration from Transcribe Job
+    # 3. Retrieve Audio URI from Transcribe Job
     raw_audio_uri = ""
-    duration_seconds = 0.0
     try:
         job_desc = transcribe_client.get_transcription_job(
             TranscriptionJobName=job_name
@@ -453,4 +499,3 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         len(batch_item_failures),
     )
     return {"batchItemFailures": batch_item_failures}
-

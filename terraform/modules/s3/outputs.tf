@@ -18,3 +18,13 @@ output "transcripts_bucket_arn" {
   value       = aws_s3_bucket.transcripts.arn
 }
 
+output "objects" {
+  description = "Map of uploaded S3 objects with bucket and key"
+  value = {
+    for k, obj in aws_s3_object.objects : k => {
+      bucket = obj.bucket
+      key    = obj.key
+    }
+  }
+}
+

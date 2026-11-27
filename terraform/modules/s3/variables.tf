@@ -36,3 +36,14 @@ variable "tags" {
   default     = {}
 }
 
+variable "objects" {
+  type = map(object({
+    key         = string
+    source      = string
+    source_hash = optional(string)
+    bucket      = optional(string)
+  }))
+  description = "Map of S3 objects to upload (defaults to the transcripts bucket when bucket is omitted)."
+  default     = {}
+}
+

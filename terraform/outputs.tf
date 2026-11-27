@@ -24,62 +24,62 @@ output "transcripts_bucket_arn" {
 
 output "ingestion_queue_url" {
   description = "URL of Ingestion SQS Queue"
-  value       = module.sqs.ingestion_queue_url
+  value       = module.ingestion.queue_url
 }
 
 output "ingestion_queue_arn" {
   description = "ARN of Ingestion SQS Queue"
-  value       = module.sqs.ingestion_queue_arn
+  value       = module.ingestion.queue_arn
 }
 
 output "ingestion_dlq_url" {
   description = "URL of Ingestion Dead Letter Queue (DLQ)"
-  value       = module.sqs.ingestion_dlq_url
+  value       = module.ingestion.dlq_url
 }
 
 output "ingestion_dlq_arn" {
   description = "ARN of Ingestion Dead Letter Queue (DLQ)"
-  value       = module.sqs.ingestion_dlq_arn
+  value       = module.ingestion.dlq_arn
 }
 
 output "processing_queue_url" {
   description = "URL of Processing SQS Queue"
-  value       = module.sqs.processing_queue_url
+  value       = module.processing.queue_url
 }
 
 output "processing_queue_arn" {
   description = "ARN of Processing SQS Queue"
-  value       = module.sqs.processing_queue_arn
+  value       = module.processing.queue_arn
 }
 
 output "processing_dlq_url" {
   description = "URL of Processing Dead Letter Queue (DLQ)"
-  value       = module.sqs.processing_dlq_url
+  value       = module.processing.dlq_url
 }
 
 output "processing_dlq_arn" {
   description = "ARN of Processing Dead Letter Queue (DLQ)"
-  value       = module.sqs.processing_dlq_arn
+  value       = module.processing.dlq_arn
 }
 
 output "dispatcher_lambda_function_name" {
   description = "Function name of Job Dispatcher Lambda"
-  value       = module.lambda.dispatcher_function_name
+  value       = module.dispatcher_lambda.function_name
 }
 
 output "dispatcher_lambda_arn" {
   description = "ARN of Job Dispatcher Lambda"
-  value       = module.lambda.dispatcher_function_arn
+  value       = module.dispatcher_lambda.function_arn
 }
 
 output "processor_lambda_function_name" {
   description = "Function name of Job Processor / Bedrock Summarizer Lambda"
-  value       = module.lambda.processor_function_name
+  value       = module.processor_lambda.function_name
 }
 
 output "processor_lambda_arn" {
   description = "ARN of Job Processor / Bedrock Summarizer Lambda"
-  value       = module.lambda.processor_function_arn
+  value       = module.processor_lambda.function_arn
 }
 
 output "dynamodb_table_name" {
@@ -109,10 +109,10 @@ output "kms_key_arn" {
 
 output "sns_alerts_topic_arn" {
   description = "ARN of SNS topic for operational alerts (null if disabled)"
-  value       = module.monitoring.alerts_topic_arn
+  value       = try(module.alerts_sns[0].topic_arn, null)
 }
 
 output "cloudwatch_dashboard_name" {
   description = "Name of the CloudWatch Operational Dashboard"
-  value       = module.monitoring.dashboard_name
+  value       = module.pipeline_dashboard.dashboard_name
 }

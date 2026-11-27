@@ -221,3 +221,18 @@ resource "aws_s3_bucket_policy" "transcripts_policy" {
   })
 }
 
+# ------------------------------------------------------------------------------
+# 3. S3 Objects (e.g., Lambda Deployment Artifacts)
+# ------------------------------------------------------------------------------
+
+resource "aws_s3_object" "objects" {
+  for_each = var.objects
+
+  bucket      = coalesce(each.value.bucket, aws_s3_bucket.transcripts.id)
+  key         = each.value.key
+  source      = each.value.source
+  source_hash = each.value.source_hash
+  kms_key_id  = var.kms_key_arn
+  tags        = var.tags
+}
+

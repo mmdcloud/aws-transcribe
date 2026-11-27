@@ -1,118 +1,60 @@
-# ------------------------------------------------------------------------------
-# 1. Job Dispatcher Lambda (Ingestion SQS -> Transcribe API)
-# ------------------------------------------------------------------------------
+# Lambda Function
+resource "aws_lambda_function" "function" {
+  function_name = var.function_name
+  description   = var.description
+  role          = var.role_arn
+  handler       = var.handler
+  runtime       = var.runtime
+  memory_size   = var.memory_size
+  timeout       = var.timeout
 
-data "archive_file" "dispatcher_zip" {
-  type        = "zip"
-  source_file = var.dispatcher_source_file
-  output_path = "${path.root}/build/dispatcher.zip"
-}
+  s3_bucket        = var.s3_bucket
+  s3_key           = var.s3_key
+  source_code_hash = var.source_code_hash
 
-resource "aws_lambda_function" "dispatcher" {
-  function_name    = "${var.name_prefix}-dispatcher"
-  description      = "Validates uploaded audio from Ingestion SQS and starts Amazon Transcribe batch job with diarization"
-  runtime          = "python3.12"
-  handler          = "handler.lambda_handler"
-  role             = aws_iam_role.dispatcher_lambda_role.arn
-  filename         = data.archive_file.dispatcher_zip.output_path
-  source_code_hash = data.archive_file.dispatcher_zip.output_base64sha256
+  dynamic "tracing_config" {
+    for_each = var.tracing_mode == null ? [] : [var.tracing_mode]
+    content {
+      mode = tracing_config.value
+    }
+  }
 
-  memory_size = var.dispatcher_memory
-  timeout     = var.dispatcher_timeout
+  dynamic "dead_letter_config" {
+    for_each = var.dead_letter_config == null ? [] : [var.dead_letter_config]
+    content {
+      target_arn = dead_letter_config.value.target_arn
+    }
+  }
 
-  tracing_config {
-    mode = "Active"
+  dynamic "vpc_config" {
+    for_each = var.vpc_config == null ? [] : [var.vpc_config]
+    content {
+      security_group_ids = vpc_config.value.security_group_ids
+      subnet_ids         = vpc_config.value.subnet_ids
+    }
   }
 
   environment {
-    variables = {
-      TRANSCRIPTS_BUCKET  = var.transcripts_bucket_id
-      TRANSCRIBE_ROLE_ARN = aws_iam_role.transcribe_data_access_role.arn
-      LANGUAGE_CODE       = var.transcribe_language_code
-      ENABLE_LANGUAGE_ID  = tostring(var.transcribe_enable_language_id)
-      MAX_SPEAKER_LABELS  = tostring(var.transcribe_max_speakers)
-      ENVIRONMENT         = var.environment
-      LOG_LEVEL           = "INFO"
-    }
+    variables = var.env_variables
   }
 
+  layers                  = var.layers
+  code_signing_config_arn = var.code_signing_config_arn
+
   tags = merge(
-    var.tags,
     {
-      Name = "${var.name_prefix}-dispatcher"
-      Role = "JobDispatcher"
-    }
+      Name = var.function_name
+    },
+    var.tags
   )
 }
 
-resource "aws_lambda_event_source_mapping" "dispatcher_sqs" {
-  event_source_arn                   = var.ingestion_queue_arn
-  function_name                      = aws_lambda_function.dispatcher.arn
-  batch_size                         = 5
-  maximum_batching_window_in_seconds = 10
-  function_response_types            = ["ReportBatchItemFailures"]
-
-  scaling_config {
-    maximum_concurrency = 50
-  }
+# Granting permissions for lambda
+resource "aws_lambda_permission" "lambda_function_permission" {
+  count         = length(var.permissions)
+  statement_id  = var.permissions[count.index].statement_id
+  function_name = aws_lambda_function.function.arn
+  action        = var.permissions[count.index].action
+  principal     = var.permissions[count.index].principal
+  source_arn    = var.permissions[count.index].source_arn
 }
-
-# ------------------------------------------------------------------------------
-# 2. Job Processor & Bedrock Summarizer Lambda (Processing SQS -> Bedrock -> DynamoDB/S3)
-# ------------------------------------------------------------------------------
-
-data "archive_file" "processor_zip" {
-  type        = "zip"
-  source_file = var.processor_source_file
-  output_path = "${path.root}/build/processor.zip"
-}
-
-resource "aws_lambda_function" "processor" {
-  function_name    = "${var.name_prefix}-processor"
-  description      = "Processes Transcribe completion events, parses diarization, generates Bedrock GenAI analytics, and persists to S3 and DynamoDB"
-  runtime          = "python3.12"
-  handler          = "handler.lambda_handler"
-  role             = aws_iam_role.processor_lambda_role.arn
-  filename         = data.archive_file.processor_zip.output_path
-  source_code_hash = data.archive_file.processor_zip.output_base64sha256
-
-  memory_size = var.processor_memory
-  timeout     = var.processor_timeout
-
-  tracing_config {
-    mode = "Active"
-  }
-
-  environment {
-    variables = {
-      TRANSCRIPTS_BUCKET  = var.transcripts_bucket_id
-      DYNAMODB_TABLE_NAME = var.dynamodb_table_name
-      BEDROCK_MODEL_ID    = var.bedrock_model_id
-      BEDROCK_MAX_TOKENS  = tostring(var.bedrock_max_tokens)
-      BEDROCK_TEMPERATURE = tostring(var.bedrock_temperature)
-      TTL_RETENTION_DAYS  = tostring(var.dynamodb_ttl_days)
-      LOG_LEVEL           = "INFO"
-    }
-  }
-
-  tags = merge(
-    var.tags,
-    {
-      Name = "${var.name_prefix}-processor"
-      Role = "JobProcessor"
-    }
-  )
-}
-
-resource "aws_lambda_event_source_mapping" "processor_sqs" {
-  event_source_arn                   = var.processing_queue_arn
-  function_name                      = aws_lambda_function.processor.arn
-  batch_size                         = 5
-  maximum_batching_window_in_seconds = 10
-  function_response_types            = ["ReportBatchItemFailures"]
-
-  scaling_config {
-    maximum_concurrency = 50
-  }
-}
-

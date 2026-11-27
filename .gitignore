@@ -1,10 +1,10 @@
 # Terraform local state and plugin caches
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfplan
-*.tfvars
-!terraform.tfvars.example
+terraform/.terraform*
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfplan
+terraform/*.tfvars
+terraform/!terraform.tfvars.example
 
 # Lambda build artifacts
 build/

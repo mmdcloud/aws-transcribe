@@ -1,60 +1,39 @@
-output "ingestion_queue_arn" {
-  description = "ARN of Ingestion SQS Queue"
-  value       = aws_sqs_queue.ingestion_queue.arn
+output "queue_id" {
+  description = "ID (URL) of the main queue."
+  value       = aws_sqs_queue.this.id
 }
 
-output "ingestion_queue_url" {
-  description = "URL of Ingestion SQS Queue"
-  value       = aws_sqs_queue.ingestion_queue.id
+output "queue_url" {
+  description = "URL of the main queue."
+  value       = aws_sqs_queue.this.url
 }
 
-output "ingestion_queue_name" {
-  description = "Name of Ingestion SQS Queue"
-  value       = aws_sqs_queue.ingestion_queue.name
+output "queue_arn" {
+  description = "ARN of the main queue."
+  value       = aws_sqs_queue.this.arn
 }
 
-output "ingestion_dlq_arn" {
-  description = "ARN of Ingestion Dead Letter Queue"
-  value       = aws_sqs_queue.ingestion_dlq.arn
+output "queue_name" {
+  description = "Name of the main queue."
+  value       = aws_sqs_queue.this.name
 }
 
-output "ingestion_dlq_url" {
-  description = "URL of Ingestion Dead Letter Queue"
-  value       = aws_sqs_queue.ingestion_dlq.id
+output "dlq_id" {
+  description = "ID (URL) of the dead-letter queue."
+  value       = aws_sqs_queue.dlq.id
 }
 
-output "ingestion_dlq_name" {
-  description = "Name of Ingestion Dead Letter Queue"
-  value       = aws_sqs_queue.ingestion_dlq.name
+output "dlq_url" {
+  description = "URL of the dead-letter queue."
+  value       = aws_sqs_queue.dlq.url
 }
 
-output "processing_queue_arn" {
-  description = "ARN of Processing SQS Queue"
-  value       = aws_sqs_queue.processing_queue.arn
+output "dlq_arn" {
+  description = "ARN of the dead-letter queue."
+  value       = aws_sqs_queue.dlq.arn
 }
 
-output "processing_queue_url" {
-  description = "URL of Processing SQS Queue"
-  value       = aws_sqs_queue.processing_queue.id
+output "dlq_name" {
+  description = "Name of the dead-letter queue."
+  value       = aws_sqs_queue.dlq.name
 }
-
-output "processing_queue_name" {
-  description = "Name of Processing SQS Queue"
-  value       = aws_sqs_queue.processing_queue.name
-}
-
-output "processing_dlq_arn" {
-  description = "ARN of Processing Dead Letter Queue"
-  value       = aws_sqs_queue.processing_dlq.arn
-}
-
-output "processing_dlq_url" {
-  description = "URL of Processing Dead Letter Queue"
-  value       = aws_sqs_queue.processing_dlq.id
-}
-
-output "processing_dlq_name" {
-  description = "Name of Processing Dead Letter Queue"
-  value       = aws_sqs_queue.processing_dlq.name
-}
-
